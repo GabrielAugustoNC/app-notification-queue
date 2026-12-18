@@ -1,76 +1,74 @@
-# notification-queue
+# 🐇 Notification Queue
 
-> Event-driven notification system with producer API, background consumer and React UI.
-
-Demonstrates the producer/consumer pattern using RabbitMQ as the message broker. A .NET Minimal API accepts notification events and publishes them to a durable queue. A background service running in the same process consumes those messages and simulates dispatch by logging them. The React frontend lets you publish events and inspect what was sent in the current session.
+> Event-driven notification system with producer API and background consumer — built with **.NET 9**, **RabbitMQ** and **React**, with the support of **Claude AI (Anthropic)**.
 
 ---
 
-## Why this stack
+## About
 
-| Concern | Choice | Reason |
-|---|---|---|
-| API / Producer | .NET 9 Minimal API | Thin setup, easy DI, async-first |
-| Consumer | .NET `BackgroundService` | Runs alongside the API in the same process; easy to extract to a separate service |
-| Message broker | RabbitMQ 3 | Industry-standard AMQP broker; durable queues survive restarts |
-| Frontend | React 18 + TypeScript + Vite | Type-safe, minimal dependencies |
-| Container | Docker Compose | Starts RabbitMQ, API and frontend with one command |
+**Notification Queue** was built to explore the producer/consumer pattern with RabbitMQ in a .NET context. The idea was simple: a REST API accepts notification events and publishes them to a durable queue; a background service consumes those messages asynchronously and simulates dispatch.
+
+The focus was on getting the fundamentals right — durable queues, persistent messages, manual acknowledgement and graceful shutdown — rather than building a production-grade notification service.
 
 ---
 
-## How it works
+## Tech Stack
+
+| Layer | Stack |
+|---|---|
+| Frontend | React 18 · TypeScript · Vite |
+| API / Producer | .NET 9 · Minimal API |
+| Consumer | .NET `BackgroundService` · RabbitMQ.Client |
+| Message Broker | RabbitMQ 3 · AMQP |
+| Container | Docker Compose |
+
+---
+
+## Features
+
+- 📤 Publish notification events via REST API
+- 🔄 Background consumer processes messages asynchronously
+- 📋 Session history of published notifications in the UI
+- 🐇 RabbitMQ management UI included (`guest/guest`)
+- ✅ Manual ACK/NACK — failed messages are not requeued
+- 💾 Durable queue + persistent messages survive broker restarts
+
+---
+
+## Architecture
 
 ```
 React UI
-  │
   └── POST /notifications
          │
     .NET Minimal API (Producer)
-         │
          └── INotificationPublisher.PublishAsync()
                   │
-             RabbitMQ queue: "notifications"  (durable, persistent messages)
+             RabbitMQ — queue: "notifications"
+             (durable: true · persistent: true · prefetchCount: 1)
                   │
-         BackgroundService (Consumer)
-                  │
+         .NET BackgroundService (Consumer)
                   └── deserialize → log → BasicAck
 ```
 
-The queue is declared as `durable: true` and messages are published with `Persistent: true`, so they survive a RabbitMQ restart. The consumer uses `BasicQos(prefetchCount: 1)` to process one message at a time and acknowledges only after successful processing. Failed messages are nack'd without requeue.
+The queue is declared `durable` and messages are published with `Persistent: true`, so they survive a RabbitMQ restart. The consumer uses `BasicQos(prefetchCount: 1)` to process one message at a time, acknowledging only after successful processing. Failed messages are nack'd without requeue.
 
 ---
 
-## Project structure
+## Built with AI Support
 
-```
-notification-queue/
-├── backend/
-│   ├── NotificationQueue.Domain/
-│   │   ├── Entities/Notification.cs         # notification model
-│   │   └── Interfaces/INotificationPublisher.cs
-│   ├── NotificationQueue.Infrastructure/
-│   │   └── Messaging/
-│   │       ├── RabbitMqPublisher.cs          # AMQP publisher
-│   │       └── NotificationConsumerService.cs  # BackgroundService consumer
-│   └── NotificationQueue.API/
-│       └── Program.cs                        # DI, CORS, POST /notifications endpoint
-├── frontend/
-│   └── src/
-│       ├── App.tsx      # publish form + session history
-│       ├── api.ts       # fetch wrapper
-│       └── types.ts     # shared TypeScript types
-└── docker-compose.yml
-```
+This project was built with **Claude Code** by [Anthropic](https://anthropic.com) as a study object. Claude acted as:
+
+- 🏗️ **Architect** — defining the domain/infrastructure/API layer split and DI composition
+- ⚡ **Pair programmer** — generating publisher, consumer, hosted service and React UI
+- 🐛 **Debugger** — diagnosing RabbitMQ connection lifecycle and BackgroundService shutdown issues
 
 ---
 
-## Running locally
-
-**Requirements:** Docker and Docker Compose.
+## Getting Started
 
 ```bash
-git clone https://github.com/GabrielAugustoNC/notification-queue.git
-cd notification-queue
+# Start everything
 docker compose up --build
 ```
 
@@ -78,33 +76,52 @@ docker compose up --build
 |---|---|
 | Frontend | http://localhost:5173 |
 | API | http://localhost:5000 |
-| RabbitMQ management UI | http://localhost:15672 — `guest` / `guest` |
+| RabbitMQ UI | http://localhost:15672 · `guest` / `guest` |
 
-**Without Docker** (requires RabbitMQ running locally or via Docker):
+**Without Docker** (requires RabbitMQ running):
 
 ```bash
 # Start only RabbitMQ
 docker compose up rabbitmq -d
 
 # Backend
-cd backend
-dotnet run --project NotificationQueue.API
+cd backend && dotnet run --project NotificationQueue.API
 
-# Frontend (separate terminal)
-cd frontend
-npm install
-npm run dev
+# Frontend
+cd frontend && npm install && npm run dev
 ```
 
 ---
 
-## API reference
+## Project Structure
 
-### POST /notifications
+```
+notification-queue/
+├── backend/
+│   ├── NotificationQueue.Domain/
+│   │   ├── Entities/Notification.cs
+│   │   └── Interfaces/INotificationPublisher.cs
+│   ├── NotificationQueue.Infrastructure/
+│   │   └── Messaging/
+│   │       ├── RabbitMqPublisher.cs
+│   │       └── NotificationConsumerService.cs
+│   └── NotificationQueue.API/
+│       └── Program.cs
+└── frontend/
+    └── src/
+        ├── App.tsx      # publish form + session history
+        ├── api.ts       # fetch wrapper
+        └── types.ts     # shared TypeScript types
+```
 
-Publishes a notification event to the queue.
+---
 
-```json
+## API Reference
+
+```bash
+POST /notifications
+Content-Type: application/json
+
 {
   "type": "order.created",
   "title": "Order #1234 confirmed",
@@ -113,29 +130,8 @@ Publishes a notification event to the queue.
 }
 ```
 
-Accepted event types: `order.created` · `payment.approved` · `alert`
+Accepted types: `order.created` · `payment.approved` · `alert`
 
-**Response `202 Accepted`:**
+**Response `202 Accepted`** — the event was published to the queue.
 
-```json
-{
-  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "type": "order.created",
-  "title": "Order #1234 confirmed",
-  "body": "Your order is being processed.",
-  "recipient": "user@example.com",
-  "createdAt": "2025-01-15T10:00:00Z"
-}
-```
-
----
-
-## Scaling out
-
-To scale the consumer independently, move `NotificationConsumerService` to a separate Worker Service project:
-
-```bash
-dotnet new worker -n NotificationQueue.Worker
-```
-
-Point it at the same RabbitMQ instance. Multiple consumer instances will compete for messages automatically — RabbitMQ distributes them in round-robin.
+> To scale the consumer independently, move `NotificationConsumerService` to a separate `dotnet new worker` project pointing at the same RabbitMQ instance. Multiple instances will compete for messages automatically.
